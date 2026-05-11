@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>TrafficOS — Smart Junction Control</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow:wght@300;400;600;700;900&family=Barlow+Condensed:wght@700;900&display=swap" rel="stylesheet"/>
+<style>
+:root{--bg:#080c10;--surface:#0d1318;--border:#1a2530;--accent:#00e5ff;--green:#00ff88;--red:#ff3b3b;--yellow:#ffd600;--amber:#ff8c00;--text:#c8d8e8;--muted:#4a6070;--font-mono:'Share Tech Mono',monospace;--font-main:'Barlow',sans-serif;--font-cond:'Barlow Condensed',sans-serif}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font-main);min-height:100vh}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 24px;border-bottom:1px solid var(--border);background:rgba(13,19,24,.95);position:sticky;top:0;z-index:100;backdrop-filter:blur(8px)}
+.logo{display:flex;align-items:center;gap:10px}
+.logo-text{font-family:var(--font-cond);font-weight:900;font-size:20px;letter-spacing:2px;color:#fff}
+.logo-text span{color:var(--accent)}
+.hdr-right{display:flex;align-items:center;gap:16px}
+.sys-time{font-family:var(--font-mono);font-size:13px;color:var(--muted)}
+.pill{display:flex;align-items:center;gap:6px;padding:5px 12px;border:1px solid var(--green);border-radius:20px;font-size:10px;font-weight:600;color:var(--green);letter-spacing:1px;text-transform:uppercase}
+.pill.off{border-color:var(--red);color:var(--red)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);animation:blink 1.2s ease-in-out infinite}
+.pill.off .dot{background:var(--red)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+main{padding:20px 24px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;max-width:1400px;margin:0 auto}
+.stats-row{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px;position:relative;overflow:hidden}
+.stat-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);opacity:.4}
+.stat-label{font-size:9px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:var(--muted)}
+.stat-value{font-family:var(--font-cond);font-size:34px;font-weight:900;color:#fff;line-height:1.2}
+.stat-value.accent{color:var(--accent)}.stat-value.green{color:var(--green)}.stat-value.red{color:var(--red)}.stat-value.amber{color:var(--amber)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px;position:relative;overflow:hidden}
+.card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);opacity:.35}
+.card-title{font-family:var(--font-cond);font-weight:700;font-size:10px;letter-spacing:2.5px;text-transform:uppercase;color:var(--muted);margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.card-title::before{content:'';width:3px;height:12px;background:var(--accent);border-radius:2px}
+.full-w{grid-column:1/-1}.span2{grid-column:span 2}
+
+/* Video Feed */
+.video-container{position:relative;background:#000;border-radius:8px;overflow:hidden;aspect-ratio:4/3}
+.video-container img{width:100%;height:100%;object-fit:contain}
+.video-overlay{position:absolute;top:8px;left:8px;font-family:var(--font-mono);font-size:10px;color:var(--green);background:rgba(0,0,0,.6);padding:3px 8px;border-radius:4px}
+.no-video{display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-family:var(--font-mono);font-size:12px}
+
+/* Intersection */
+.intersection{display:grid;grid-template-columns:1fr 60px 1fr;grid-template-rows:1fr 60px 1fr;width:100%;aspect-ratio:1;max-width:300px;margin:0 auto}
+.road-cell{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px}
+.center-box{background:#111820;border:1px solid var(--border);border-radius:4px;display:grid;place-items:center}
+.center-box span{font-family:var(--font-mono);font-size:7px;color:var(--muted)}
+.tl-box{background:#060a0e;border:1px solid var(--border);border-radius:6px;padding:4px;display:flex;flex-direction:column;gap:3px;align-items:center}
+.tl-box.h{flex-direction:row;padding:4px 6px}
+.tl-light{width:12px;height:12px;border-radius:50%;background:#1a2530;transition:.4s}
+.tl-light.on-red{background:var(--red);box-shadow:0 0 8px var(--red)}
+.tl-light.on-yellow{background:var(--yellow);box-shadow:0 0 8px var(--yellow)}
+.tl-light.on-green{background:var(--green);box-shadow:0 0 8px var(--green)}
+.tl-name{font-family:var(--font-mono);font-size:8px;color:var(--muted)}
+
+/* Green bars */
+.gb-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.gb-lbl{font-family:var(--font-mono);font-size:10px;color:var(--muted);width:44px}
+.gb-track{flex:1;height:5px;background:#1a2530;border-radius:3px;overflow:hidden}
+.gb-fill{height:100%;background:var(--green);border-radius:3px;transition:width 1s}
+.gb-val{font-family:var(--font-mono);font-size:10px;color:var(--text);width:28px;text-align:right}
+
+/* Alerts */
+.alert-panel{display:flex;flex-direction:column;gap:6px;max-height:180px;overflow-y:auto}
+.alert-item{display:flex;gap:8px;padding:8px;border-radius:6px;font-size:11px;border:1px solid transparent}
+.alert-item.ambulance{background:rgba(255,59,59,.08);border-color:rgba(255,59,59,.25)}
+.alert-item.congestion{background:rgba(255,214,0,.06);border-color:rgba(255,214,0,.2)}
+.alert-item.plate{background:rgba(0,229,255,.05);border-color:rgba(0,229,255,.15)}
+.alert-icon{font-size:14px}.alert-msg{color:var(--text);line-height:1.3}
+.alert-time{font-family:var(--font-mono);font-size:9px;color:var(--muted)}
+
+/* Ambulance status */
+.amb-off{text-align:center;padding:16px;font-family:var(--font-mono);font-size:12px;color:var(--muted)}
+.amb-on{text-align:center;padding:16px;animation:pulse .8s ease infinite alternate}
+@keyframes pulse{from{opacity:.7}to{opacity:1}}
+.amb-on .amb-icon{font-size:28px;display:block;margin-bottom:4px}
+.amb-on .amb-road{font-family:var(--font-cond);font-size:18px;font-weight:900;color:var(--red);letter-spacing:2px}
+
+/* Search */
+.search-row{display:flex;gap:8px;margin-bottom:14px}
+.search-input{flex:1;background:#060a0e;border:1px solid var(--border);border-radius:6px;padding:10px 14px;font-family:var(--font-mono);font-size:14px;color:#fff;letter-spacing:2px;text-transform:uppercase;outline:none}
+.search-input:focus{border-color:var(--accent)}
+.btn{padding:10px 18px;border:none;border-radius:6px;font-family:var(--font-cond);font-weight:700;font-size:12px;letter-spacing:2px;text-transform:uppercase;cursor:pointer}
+.btn-p{background:var(--accent);color:#000}.btn-p:hover{background:#33ecff}
+.btn-g{background:transparent;color:var(--muted);border:1px solid var(--border)}.btn-g:hover{border-color:var(--text);color:var(--text)}
+.no-result{font-family:var(--font-mono);font-size:11px;color:var(--muted);padding:12px 0;text-align:center}
+
+/* Tables */
+.table-wrap{overflow:auto;max-height:200px}
+table{width:100%;border-collapse:collapse;font-size:11px}
+thead th{font-family:var(--font-cond);font-size:9px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--muted);padding:6px 8px;text-align:left;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--surface)}
+tbody tr{border-bottom:1px solid rgba(26,37,48,.5)}tbody tr:hover{background:rgba(0,229,255,.04)}
+td{padding:7px 8px;font-family:var(--font-mono);font-size:11px}
+td.pc{color:var(--accent);font-weight:bold;letter-spacing:1.5px}
+
+/* Timeline */
+.plate-badge{background:#060a0e;border:2px solid var(--accent);border-radius:6px;padding:6px 14px;font-family:var(--font-mono);font-size:16px;letter-spacing:3px;color:var(--accent);display:inline-block;margin-bottom:12px}
+.timeline{padding-left:16px;border-left:2px solid var(--border)}
+.tl-evt{padding:8px 0 8px 14px;position:relative}
+.tl-evt::before{content:'';position:absolute;left:-7px;top:12px;width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid var(--bg)}
+.tl-sig{font-weight:700;color:#fff;font-size:12px}.tl-rd{color:var(--muted);font-size:10px}.tl-ts{font-family:var(--font-mono);font-size:9px;color:var(--accent)}
+
+footer{text-align:center;padding:14px;border-top:1px solid var(--border);font-family:var(--font-mono);font-size:10px;color:var(--muted)}
+@media(max-width:800px){main{grid-template-columns:1fr}.stats-row{grid-template-columns:1fr 1fr}.span2,.full-w{grid-column:1}}
+</style>
+</head>
+<body>
+<header>
+<div class="logo"><div class="logo-text">TRAFFIC<span>OS</span></div></div>
+<div class="hdr-right">
+<div class="sys-time" id="clock">--:--:--</div>
+<div class="pill" id="cam-pill"><div class="dot"></div>CAMERA</div>
+<div class="pill off" id="esp-pill"><div class="dot"></div>ESP32</div>
+</div>
+</header>
+
+<main>
+<!-- STATS -->
+<div class="stats-row">
+<div class="stat-card"><div class="stat-label">Plates Logged</div><div class="stat-value accent" id="s-plates">0</div></div>
+<div class="stat-card"><div class="stat-label">Ambulance Events</div><div class="stat-value red" id="s-amb">0</div></div>
+<div class="stat-card"><div class="stat-label">Congestion Events</div><div class="stat-value amber" id="s-cong">0</div></div>
+<div class="stat-card"><div class="stat-label">Accidents</div><div class="stat-value green" id="s-acc">0</div></div>
+</div>
+
+<!-- VIDEO FEED -->
+<div class="card span2">
+<div class="card-title">Live Camera Feed</div>
+<div class="video-container" id="video-box">
+<img id="video-feed" src="/video_feed" alt="Live Feed" onerror="this.style.display='none';document.getElementById('no-vid').style.display='flex'"/>
+<div class="no-video" id="no-vid" style="display:none">Camera connecting...</div>
+<div class="video-overlay">● LIVE</div>
+</div>
+</div>
+
+<!-- AMBULANCE + ALERTS -->
+<div class="card">
+<div class="card-title">Ambulance Status</div>
+<div id="amb-status" class="amb-off">No emergency detected</div>
+<div class="card-title" style="margin-top:14px">Live Alerts</div>
+<div class="alert-panel" id="alert-panel"><div class="no-result">Monitoring...</div></div>
+</div>
+
+<!-- INTERSECTION -->
+<div class="card span2">
+<div class="card-title">Live Intersection</div>
+<div class="intersection">
+<div></div>
+<div class="road-cell" style="justify-content:flex-end;padding-bottom:4px">
+<div><div class="tl-box"><div class="tl-light" id="tl-0-red"></div><div class="tl-light" id="tl-0-yellow"></div><div class="tl-light" id="tl-0-green"></div></div><div class="tl-name" style="text-align:center">NORTH</div></div>
+</div>
+<div></div>
+<div class="road-cell" style="justify-content:flex-end;padding-right:4px;flex-direction:row">
+<div style="display:flex;align-items:center;gap:4px;flex-direction:row-reverse"><div class="tl-box h"><div class="tl-light" id="tl-3-red"></div><div class="tl-light" id="tl-3-yellow"></div><div class="tl-light" id="tl-3-green"></div></div><div class="tl-name">WEST</div></div>
+</div>
+<div class="center-box"><span>JUNCTION</span></div>
+<div class="road-cell" style="justify-content:flex-start;padding-left:4px;flex-direction:row">
+<div style="display:flex;align-items:center;gap:4px"><div class="tl-box h"><div class="tl-light" id="tl-1-red"></div><div class="tl-light" id="tl-1-yellow"></div><div class="tl-light" id="tl-1-green"></div></div><div class="tl-name">EAST</div></div>
+</div>
+<div></div>
+<div class="road-cell" style="justify-content:flex-start;padding-top:4px">
+<div><div class="tl-name" style="text-align:center">SOUTH</div><div class="tl-box"><div class="tl-light" id="tl-2-green"></div><div class="tl-light" id="tl-2-yellow"></div><div class="tl-light" id="tl-2-red"></div></div></div>
+</div>
+<div></div>
+</div>
+<div style="margin-top:16px">
+<div class="card-title" style="margin-bottom:8px">Green Time Allocation</div>
+<div id="green-bars"></div>
+</div>
+</div>
+
+<!-- CONTROLS -->
+<div class="card">
+<div class="card-title">Signal Controls</div>
+<div style="display:flex;flex-direction:column;gap:6px" id="ctrl-btns">
+<button class="btn btn-p" onclick="override(0)">NORTH → GREEN</button>
+<button class="btn btn-p" onclick="override(1)">EAST → GREEN</button>
+<button class="btn btn-p" onclick="override(2)">SOUTH → GREEN</button>
+<button class="btn btn-p" onclick="override(3)">WEST → GREEN</button>
+<button class="btn btn-g" onclick="setAuto()" style="margin-top:6px">AUTO MODE</button>
+<button class="btn btn-g" style="border-color:var(--red);color:var(--red)" onclick="allRed()">ALL RED</button>
+</div>
+<div class="card-title" style="margin-top:16px">Vehicle Counts</div>
+<div id="v-counts" style="font-family:var(--font-mono);font-size:12px;color:var(--text)"></div>
+</div>
+
+<!-- SEARCH -->
+<div class="card full-w">
+<div class="card-title">Vehicle Plate Search</div>
+<div class="search-row">
+<input class="search-input" id="plate-input" type="text" placeholder="Enter plate e.g. TN09AB1234" maxlength="16"/>
+<button class="btn btn-p" onclick="searchPlate()">SEARCH</button>
+<button class="btn btn-g" onclick="clearSearch()">CLEAR</button>
+</div>
+<div id="result-area"><div class="no-result">Enter a plate number to trace vehicle movement</div></div>
+</div>
+
+<!-- PLATE LOG -->
+<div class="card span2">
+<div class="card-title">Recent Plate Log</div>
+<div class="table-wrap"><table><thead><tr><th>Plate</th><th>Signal</th><th>Road</th><th>State</th><th>Time</th></tr></thead><tbody id="plate-tbody"></tbody></table></div>
+</div>
+
+<!-- EVENT LOG -->
+<div class="card">
+<div class="card-title">Event Log</div>
+<div class="table-wrap"><table><thead><tr><th>Type</th><th>Road</th><th>Vehicles</th></tr></thead><tbody id="event-tbody"></tbody></table></div>
+</div>
+</main>
+
+<footer>TRAFFICOS v2.0 — Smart Junction Control — LIVE MODE</footer>
+
+<script>
+const RN=['North','East','South','West'],MG=60;
+const alerts=[];
+let prevAmb=false;
+
+// Clock
+setInterval(()=>{document.getElementById('clock').textContent=new Date().toLocaleTimeString('en-GB')},1000);
+
+// Signal lights
+function setSig(road,color){
+['red','yellow','green'].forEach(c=>{const e=document.getElementById('tl-'+road+'-'+c);if(e)e.className='tl-light'+(c===color?' on-'+c:'')});
+}
+
+// Green bars
+function renderBars(times){
+const c=document.getElementById('green-bars');
+c.innerHTML=RN.map((n,i)=>{const s=times[i]||30,p=Math.min((s/MG)*100,100);
+return '<div class="gb-row"><div class="gb-lbl">'+n+'</div><div class="gb-track"><div class="gb-fill" style="width:'+p+'%"></div></div><div class="gb-val">'+s+'s</div></div>'}).join('');
+}
+
+// Alerts
+function pushAlert(type,msg){
+const t=new Date().toLocaleTimeString('en-GB');
+alerts.unshift({type,msg,time:t});if(alerts.length>15)alerts.pop();
+const p=document.getElementById('alert-panel');
+const icons={ambulance:'🚨',congestion:'⚠️',plate:'📋',system:'🔧'};
+p.innerHTML=alerts.map(a=>'<div class="alert-item '+(a.type)+'"><span class="alert-icon">'+(icons[a.type]||'📋')+'</span><div><div class="alert-msg">'+a.msg+'</div><div class="alert-time">'+a.time+'</div></div></div>').join('');
+}
+
+// Poll status API
+function pollStatus(){
+fetch('/api/status').then(r=>r.json()).then(d=>{
+// Stats
+document.getElementById('s-plates').textContent=d.total_plates||0;
+document.getElementById('s-amb').textContent=d.total_ambulance||0;
+document.getElementById('s-cong').textContent=d.total_congestion||0;
+document.getElementById('s-acc').textContent=d.total_accidents||0;
+
+// Signals
+const st=d.signal_state||['red','red','red','red'];
+for(let i=0;i<4;i++)setSig(i,st[i]);
+
+// Green times
+renderBars(d.green_times||[30,30,30,30]);
+
+// Vehicle counts
+const vc=d.vehicle_counts||[0,0,0,0];
+document.getElementById('v-counts').innerHTML=RN.map((n,i)=>'<div style="margin:4px 0">'+n+': <span style="color:var(--accent)">'+vc[i]+'</span> vehicles</div>').join('');
+
+// Ambulance
+const amb=d.ambulance_override;
+const ae=document.getElementById('amb-status');
+if(amb){
+const ar=d.ambulance_road>=0?RN[d.ambulance_road]:'Unknown';
+const at=d.ambulance_type||'EMERGENCY';
+ae.className='amb-on';
+ae.innerHTML='<span class="amb-icon">🚨</span><div class="amb-road">'+at.toUpperCase()+' ON '+ar.toUpperCase()+'</div><div style="font-size:11px;color:var(--text);margin-top:4px">Priority GREEN active</div>';
+if(!prevAmb)pushAlert('ambulance','🚨 '+at+' detected on '+ar+' — Priority GREEN');
+}else{ae.className='amb-off';ae.textContent='No emergency detected'}
+prevAmb=amb;
+
+// Camera/ESP32 status
+const cp=document.getElementById('cam-pill');
+const ep=document.getElementById('esp-pill');
+if(d.camera_ok){cp.className='pill';cp.innerHTML='<div class="dot"></div>CAMERA OK'}
+else{cp.className='pill off';cp.innerHTML='<div class="dot"></div>NO CAMERA'}
+if(d.esp32_connected){ep.className='pill';ep.innerHTML='<div class="dot"></div>ESP32 OK'}
+else{ep.className='pill off';ep.innerHTML='<div class="dot"></div>ESP32 OFF'}
+
+// Congestion alerts
+const ca=d.congestion_alerts||[];
+ca.forEach((c,i)=>{if(c)pushAlert('congestion','⚠️ Congestion on '+RN[i]+' ('+vc[i]+' vehicles)')});
+}).catch(()=>{});
+}
+
+// Poll plates
+function pollPlates(){
+fetch('/api/plates').then(r=>r.json()).then(data=>{
+document.getElementById('plate-tbody').innerHTML=data.map(p=>'<tr><td class="pc">'+p.plate+'</td><td>'+p.signal_id+'</td><td>'+p.road_name+'</td><td>'+p.signal_state+'</td><td>'+p.timestamp+'</td></tr>').join('');
+}).catch(()=>{});
+}
+
+// Poll events
+function pollEvents(){
+fetch('/api/events').then(r=>r.json()).then(data=>{
+document.getElementById('event-tbody').innerHTML=data.map(e=>{
+const col=e.event_type==='ambulance'?'var(--red)':'var(--amber)';
+return '<tr><td style="color:'+col+';font-weight:700;font-size:9px;text-transform:uppercase">'+e.event_type+'</td><td>'+e.road_name+'</td><td>'+e.vehicle_count+'</td></tr>'}).join('');
+}).catch(()=>{});
+}
+
+// Search
+function searchPlate(){
+const p=document.getElementById('plate-input').value.trim().toUpperCase();
+const a=document.getElementById('result-area');
+if(!p)return;
+fetch('/api/search/'+p).then(r=>r.json()).then(data=>{
+if(!data.length){a.innerHTML='<div class="no-result">No records for <span style="color:var(--accent)">'+p+'</span></div>';return}
+const items=data.map(r=>'<div class="tl-evt"><div class="tl-sig">'+r.signal_id+'</div><div class="tl-rd">'+r.road_name+' — '+r.signal_state+'</div><div class="tl-ts">'+r.timestamp+'</div></div>').join('');
+a.innerHTML='<div class="plate-badge">'+p+'</div><div style="font-size:11px;color:var(--muted);margin-bottom:10px">'+data.length+' record(s)</div><div class="timeline">'+items+'</div>';
+pushAlert('plate','🔍 Search: '+p+' — '+data.length+' records');
+}).catch(()=>{a.innerHTML='<div class="no-result">Search error</div>'});
+}
+function clearSearch(){document.getElementById('plate-input').value='';document.getElementById('result-area').innerHTML='<div class="no-result">Enter a plate number to trace vehicle movement</div>'}
+document.getElementById('plate-input').addEventListener('keydown',e=>{if(e.key==='Enter')searchPlate()});
+
+// Controls
+function override(r){fetch('/api/override/'+r).then(()=>pushAlert('system','Manual: '+RN[r]+' → GREEN')).catch(()=>{})}
+function setAuto(){fetch('/api/auto').then(()=>pushAlert('system','Auto mode resumed')).catch(()=>{})}
+function allRed(){fetch('/api/allred').then(()=>pushAlert('system','All signals → RED')).catch(()=>{})}
+
+// Start polling
+pollStatus();pollPlates();pollEvents();
+setInterval(pollStatus,2000);
+setInterval(pollPlates,5000);
+setInterval(pollEvents,5000);
+pushAlert('system','System connected — monitoring 4 roads');
+</script>
+</body>
+</html>
